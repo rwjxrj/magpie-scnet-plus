@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
 import test from 'node:test';
 import plugin from '../lib/magpie.js';
 import { DEFAULT_BASE_URL, DEFAULT_MODEL_ID } from '../lib/scnet-models.js';
@@ -156,6 +157,11 @@ test('usage reports the balance and check-in claims the daily reward once', asyn
 });
 
 test('provider.models marks models with active free credit balance as FREE', async (t) => {
+  // 免费与否来自客户端目录的 priceLabel：注入一份，免得不装客户端的机器（CI）拿兜底模型跑出相反结果
+  const readFileSync = fs.readFileSync.bind(fs);
+  const catalog = { providers: { scnet: { models: [{ id: DEFAULT_MODEL_ID, priceLabel: 'none' }] } } };
+  t.mock.method(fs, 'readFileSync', (file, ...rest) =>
+    String(file).endsWith('models.json') ? JSON.stringify(catalog) : readFileSync(file, ...rest));
   stubFetch(t, (url) => {
     if (url.pathname.endsWith('/models')) {
       return Response.json({ data: [{ id: DEFAULT_MODEL_ID }, { id: 'GLM-5.3-Flash' }] });
