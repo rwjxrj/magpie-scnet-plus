@@ -1,6 +1,6 @@
 {
   "name": "magpie-scnet-plus",
-  "version": "0.1.3",
+  "version": "0.1.4",
   "description": "Enhanced SCNet model provider for Magpie (full models, per-model free-credit quota, FREE badges, web cookie login)",
   "type": "module",
   "main": "./lib/magpie.js",
