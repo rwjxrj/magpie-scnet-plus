@@ -1,0 +1,31 @@
+# Publishes a version from its tag: bump package.json to 0.1.4, then push v0.1.4.
+# npm Trusted Publishing (OIDC), no token to keep: on npmjs.com the package names
+# this workflow as its Trusted Publisher (repo rwjxrj/magpie-scnet-plus, workflow
+# release.yml), so a tag publishes it with provenance. npm needs 11.5.1 or newer,
+# which node 24 brings. A package that has no Trusted Publisher yet can't be
+# published over OIDC: set an NPM_TOKEN secret and add
+#     env: { NODE_AUTH_TOKEN: "${{ secrets.NPM_TOKEN }}" }
+# to the publish step meanwhile.
+name: release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+  id-token: write # OIDC for npm Trusted Publishing
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          registry-url: https://registry.npmjs.org
+      - name: the tag is package.json's version
+        run: test "v$(node -p 'require("./package.json").version')" = "$GITHUB_REF_NAME"
+      - run: npm test
+      - run: npm publish

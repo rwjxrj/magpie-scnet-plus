@@ -1,6 +1,6 @@
 # AGENTS.md
 
-Magpie 插件（不是 OpenCode 插件）：把 SCNet 接成 Magpie 的模型供应商 `scnet`，并提供短信登录、额度查询与每日签到。发布到 npm，用户经 `magpie plugin add magpie-scnet-connect` 安装。插件文档：https://usemagpie.ai/docs/zh/plugins
+Magpie 插件（不是 OpenCode 插件）：把 SCNet 接成 Magpie 的模型供应商 `scnet`，并提供短信登录、额度查询与每日签到。发布到 npm，用户经 `magpie plugin add magpie-scnet-plus` 安装。插件文档：https://usemagpie.ai/docs/zh/plugins
 
 ## 约定
 
@@ -22,5 +22,5 @@ Magpie 插件（不是 OpenCode 插件）：把 SCNet 接成 Magpie 的模型供
 
 ## 发布
 
-- `package.json` 版本号与 `magpie` 元数据（名称/摘要/图标）是发布物的一部分；`files` 白名单只含 `lib`、`icon.png`、`README.md`。成功后 `npm publish`（registry npmjs，public）。
+- 发布靠 tag：改 `package.json` 版本号与 `magpie` 元数据（名称/摘要/图标），提交后推 `vX.Y.Z`，`.github/workflows/release.yml` 校验 tag 与版本一致、跑测试、经 npm Trusted Publishing（OIDC）发布；`files` 白名单只含 `lib`、`icon.png`、`README.md`、`README.zh-CN.md`。别在本地裸 `npm publish`。
 - 项目移植自 `Phoeky/dsh-scnet-connect`，README 的说明保持有效；行为变化时同步更新 README 的能力表。
