@@ -180,6 +180,27 @@ test('provider.models marks models with active free credit balance as FREE', asy
   assert.equal(models[DEFAULT_MODEL_ID].tag, undefined);
 });
 
+test('unknown gateway ids are not given a limit or reasoning', async (t) => {
+  stubFetch(t, (url) => {
+    if (url.pathname.endsWith('/models')) return Response.json({ data: [{ id: 'unknown-paid-model' }] });
+    if (url.pathname === '/acx/user/customer/group/curuser-group-list') return json([{ accountId: 'account' }]);
+    if (url.pathname === '/acx/charge/account/llmapi/resource/list/statistics') return volume(0);
+    assert.fail(`Unexpected request ${url.pathname}`);
+  });
+  const readFileSync = fs.readFileSync.bind(fs);
+  t.mock.method(fs, 'readFileSync', (file, ...rest) =>
+    String(file).endsWith('models.json') ? '{"models":[]}' : readFileSync(file, ...rest));
+  const hooks = await plugin.server();
+  const config = {};
+  await hooks.config(config);
+  const models = await hooks.provider.models(config.provider.scnet, { auth: ACCOUNT });
+  assert.deepEqual(Object.keys(models), ['unknown-paid-model']);
+  assert.equal(models['unknown-paid-model'].limit, undefined);
+  assert.equal(models['unknown-paid-model'].capabilities.reasoning, false);
+  assert.deepEqual(models['unknown-paid-model'].variants, {});
+  assert.equal(models['unknown-paid-model'].free, false);
+});
+
 test('cookie login opens console URL, parses browser cookies, and exchanges API key', async (t) => {
   let valid = true;
   stubFetch(t, (url, init) => {
