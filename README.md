@@ -74,6 +74,15 @@ magpie quota
 npm test   # node --test (mocks globalThis.fetch, no real network requests)
 ```
 
+## Credits
+
+`magpie-scnet-plus` is built on [Phoeky/magpie-scnet-connect](https://github.com/Phoeky/magpie-scnet-connect), the magpie port of [Phoeky/dsh-scnet-connect](https://github.com/Phoeky/dsh-scnet-connect).
+
+- `LICENSE`, `icon.png`, `lib/scnet-benefits.js`, `lib/scnet-fetch.js` and `lib/scnet-web-login.js` come from `magpie-scnet-connect`.
+- `lib/magpie.js` and `test/magpie.test.js` started from that project and were extended here.
+
+This plugin's own additions are the full model catalog and gateway `/models` merge, per-model free-credit quota windows, dynamic `FREE` badges, the guided web Cookie sign-in and desktop session reuse.
+
 ## License
 
 MIT. See [Magpie Plugin Docs](https://usemagpie.ai/docs/zh/plugins).
