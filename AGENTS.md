@@ -14,7 +14,7 @@ Magpie 插件（不是 OpenCode 插件）：把 SCNet 接成 Magpie 的模型供
 - 只接受 Chat Completions：`makeLoader` 对非 `${DEFAULT_BASE_URL}/chat/completions` 直接返回 400。鉴权一律改写为 `Bearer <key>`，并删除调用方带来的 `cookie`、`x-api-key`、`x-goog-api-key`、`content-length`。
 - 请求体改写：`max_completion_tokens` → `max_tokens`；Magpie 的 `x-magpie-effort` → `reasoning_effort`，Magpie `off` 必须映射为 SCNet `none`（见 `THINKING_LEVEL_MAP`，名字在 `scnet-models.js`）。
 - `SCNet-Max` 额度耗尽要让 Magpie 换账号：经 `isQuotaFailure` 判定后返回 429 + `code: SCNET_FREE_CREDIT_EMPTY`，不要改成别的状态码。
-- 模型列表与免费判定：`~/.sclaw/agent/models.json`（`providers.scnet[]`）提供完整模型元数据与 `priceLabel === 'free'` 免费标记；网关 `GET /models` 用于校验并补充账号可用的全部模型（不仅限于免费模型）。没有客户端目录且网关不可用时走 `BUILTIN_MODEL` 兜底。
+- 模型列表与免费判定：`~/.sclaw/agent/models.json`（`providers.scnet[]`）提供完整模型元数据与 `priceLabel === 'free'` 免费标记；网关 `GET /models` 用于校验并补充账号可用的全部模型（不仅限于免费模型）。没有客户端目录且网关不可用时走 `BUILTIN_MODEL` 兜底。网关有、目录没有的 id 只带 `{ id }`，`buildModel` 不替它补 `contextWindow`/`maxTokens`/`reasoning`（`0.1.6` 修的就是这条：凭空 1M 上下文 + reasoning 会让人以为付费模型不花钱）。
 - 两套接口不要混：`www.scnet.cn`（cookie 会话 `jsessionid`+`Token`、`SOURCE_HEADERS` 伪装 `scnet-client/4.2.3`）用于登录/签到/额度；`api.scnet.cn/api/llm/v1` 用于模型调用。没有 cookies 的纯 API Key 账号必须可用：`usage` 返回空 `windows` 与说明性 `error`（不触发 `signIn: 'expired'`）、`checkin` 返回 `ineligible`，不要抛错。
 - OAuth 账号的 key 有效期 6 天（`KEY_TTL_MS`），续期靠 `refresh(auth)` 用 cookies 重新换 key。短信登录返回 `refresh: ''` 是 Magpie 要求的占位，不要删。
 - `scnet-fetch.js` 是刻意的网关抖动自愈层（5xx 却自称 `invalid_request_error`、400+`10013` 每请求签名 10 分钟内只改写一次、SSE 中途中断改写为可重试）。不要用裸 `fetch` 替换它。
