@@ -7,7 +7,7 @@ Magpie 插件（不是 OpenCode 插件）：把 SCNet 接成 Magpie 的模型供
 - **零依赖、无构建**：ESM（`"type": "module"`），只用 Node 内置模块和全局 `fetch`/`Response`/`TransformStream`。不要 `npm install` 任何包，也不要提交 lockfile——`npm test` 在干净仓库即可跑。
 - 入口 `lib/magpie.js`，默认导出 `{ id, server() }`；`server()` 返回 Magpie 的 `config` / `provider` / `auth` 钩子（登录方式、loader、refresh、usage、checkin）。其余 `lib/scnet-*.js` 每个文件一个关注点，改动时按现有分层放置，不要把逻辑堆回 `magpie.js`。
 - 注释用中文，只写代码看不出的原因。
-- 测试：`npm test`（即 `node --test`，自动发现 `test/*.test.js`）；单跑一个用 `node --test --test-name-pattern="usage reports"`。测试用 `t.mock.method(globalThis, 'fetch', ...)` 打桩，**绝不发真实网络请求**。
+- 测试：`npm test`（即 `node --test`，自动发现 `test/*.test.js`）；单跑一个用 `node --test --test-name-pattern="usage reports"`。测试用 `t.mock.method(globalThis, 'fetch', ...)` 打桩，**绝不发真实网络请求**。读客户端目录的用例还要 `t.mock.method(fs, 'readFileSync', ...)` 注入目录：CI 没有 `~/.sclaw/agent/models.json`，走 `BUILTIN_MODEL` 兜底会让「哪个模型免费」的断言与本机跑出相反结果（`v0.1.4` 就是这样挂的）。
 
 ## 必须保持的互操作行为
 
