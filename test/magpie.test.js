@@ -220,6 +220,7 @@ test('cookie login opens console URL, parses browser cookies, and exchanges API 
   assert.ok(cookieLogin);
   const session = await cookieLogin.authorize();
   assert.equal(session.url, 'https://www.scnet.cn/ui/console/index.html#/llm/free-credit');
+  assert.equal(session.opened, undefined);
   assert.equal(session.method, 'code');
   assert.match(session.instructions, /F12/);
   const fullHeader = await session.callback('Cookie: jsessionid=sid-1; Token=browser-token; foo=bar');
