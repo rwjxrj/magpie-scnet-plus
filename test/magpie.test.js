@@ -237,3 +237,30 @@ test('cookie login opens console URL, parses browser cookies, and exchanges API 
   const expired = await session.callback('Token=expired-token');
   assert.equal(expired.type, 'failed');
 });
+
+test('usage reads the paginated statistics payload (records) without rejecting it', async (t) => {
+  stubFetch(t, (url) => {
+    switch (url.pathname) {
+      case '/acx/user/customer/group/curuser-group-list': return json([{ accountId: 'account' }]);
+      case '/acx/charge/account/llmapi/resource/list/statistics': return json({
+        total: 2,
+        pages: 1,
+        totalBalance: '558855',
+        totalPurchaseCount: '340000000',
+        totalUsed: '338306285',
+        records: [
+          { status: 'enable', resourceId: 'GLM-5.3-Flash', balance: '558855', purchaseCount: '100000000', expireTime: '2027-01-10 23:59:59' },
+          { status: 'disable', resourceId: DEFAULT_MODEL_ID, balance: '0', purchaseCount: '30000000', expireTime: '2026-12-31 23:59:59' },
+        ],
+      });
+      default: assert.fail(`Unexpected request ${url.pathname}`);
+    }
+  });
+  const { auth } = await plugin.server();
+  const usage = await auth.usage(async () => ACCOUNT);
+  assert.equal(usage.error, undefined);
+  const glm = usage.windows.find((w) => w.models.includes('GLM-5.3-Flash'));
+  assert.ok(glm, 'GLM-5.3-Flash window present');
+  assert.equal(glm.amount, 100000000 - 558855);
+  assert.equal(glm.limit, 100000000);
+});
