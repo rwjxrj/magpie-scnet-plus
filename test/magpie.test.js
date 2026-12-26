@@ -237,3 +237,114 @@ test('cookie login opens console URL, parses browser cookies, and exchanges API 
   const expired = await session.callback('Token=expired-token');
   assert.equal(expired.type, 'failed');
 });
+
+/** SCNet 控制台当前的返回：分页的 `records`，不再有 `list` 与三个汇总字段。 */
+function pagedStatistics(pages, rowsFor) {
+  const calls = [];
+  return {
+    calls,
+    reply(url, init) {
+      if (url.pathname === '/acx/user/customer/group/curuser-group-list') return json([{ accountId: 'account', isGroupLeader: 'Leader' }]);
+      if (url.pathname === '/acx/charge/account/llmapi/resource/list/statistics') {
+        const body = JSON.parse(init.body);
+        calls.push(body);
+        return json({ records: rowsFor(body.page), total: 3, pages, availableCount: 3, usedUpCount: 0 });
+      }
+      return undefined;
+    },
+  };
+}
+
+test('usage reads the paged records the console returns today', async (t) => {
+  const gateway = pagedStatistics(2, (page) => (page === 1
+    ? [{ id: 'a', resourceId: DEFAULT_MODEL_ID, status: 'enable', balance: 100, purchaseCount: 100, expireTime: '2099-05-01 00:00:00' }]
+    : [
+      // 平台改过字段名：剩余量、总量、到期时间都不叫插件原来读的名字
+      { id: 'b', resourceId: 'GLM-5.3-Flash', state: 'active', remaining: 150, totalCount: 200, expirationTime: '2099-06-01 00:00:00' },
+      // 已失效与已过期的额度包不算数
+      { id: 'c', resourceId: 'DeepSeek-V4', status: 'disable', balance: 90, purchaseCount: 90 },
+      { id: 'd', resourceId: 'Kimi-K3', status: 'enable', balance: 80, purchaseCount: 80, expireTime: '2001-01-01 00:00:00' },
+    ]));
+  stubFetch(t, (url, init) => gateway.reply(url, init) ?? Response.json({}));
+  const { auth } = await plugin.server();
+  const usage = await auth.usage(async () => ACCOUNT);
+  assert.deepEqual(gateway.calls, [{ accountId: 'account', page: 1, size: 20 }, { accountId: 'account', page: 2, size: 20 }]);
+  assert.equal(usage.error, undefined);
+  const byName = Object.fromEntries(usage.windows.map((window) => [window.name, window]));
+  assert.deepEqual(Object.keys(byName), [`${DEFAULT_MODEL_ID} 额度`, 'GLM-5.3-Flash 额度']);
+  assert.deepEqual(byName[`${DEFAULT_MODEL_ID} 额度`].models, [DEFAULT_MODEL_ID]);
+  assert.equal(byName['GLM-5.3-Flash 额度'].amount, 50);
+  assert.equal(byName['GLM-5.3-Flash 额度'].limit, 200);
+  assert.ok(byName['GLM-5.3-Flash 额度'].runsOutAt);
+});
+
+test('a credit package for every model marks every model FREE and opens a shared window', async (t) => {
+  const gateway = pagedStatistics(1, () => [
+    { id: 'all', resourceId: 'LLMAPI', status: 'enable', balance: 500, purchaseCount: 600, expireTime: '2099-07-01 00:00:00' },
+    { id: 'two', resourceId: 'package-two', models: ['Qwen-4', 'ERNIE-6'], status: 'enable', balance: 30, purchaseCount: 30 },
+    { id: 'none', resourceId: 'LLMAPI', status: 'enable', balance: 0, purchaseCount: 40 },
+  ]);
+  const catalog = { providers: { scnet: { models: [{ id: DEFAULT_MODEL_ID, priceLabel: 'none' }] } } };
+  const readFileSync = fs.readFileSync.bind(fs);
+  t.mock.method(fs, 'readFileSync', (file, ...rest) =>
+    String(file).endsWith('models.json') ? JSON.stringify(catalog) : readFileSync(file, ...rest));
+  stubFetch(t, (url, init) => {
+    if (url.pathname.endsWith('/models')) return Response.json({ data: [{ id: DEFAULT_MODEL_ID }, { id: 'GLM-5.3-Flash' }, { id: 'Qwen-4' }] });
+    return gateway.reply(url, init) ?? Response.json({});
+  });
+  const hooks = await plugin.server();
+  const config = {};
+  await hooks.config(config);
+  const models = await hooks.provider.models(config.provider.scnet, { auth: ACCOUNT });
+  // 通用包有余额：列表里的每个模型都应标为 FREE，而不只是名为 LLMAPI 的那个
+  for (const id of Object.keys(models)) assert.equal(models[id].free, true, id);
+  assert.equal(models['Qwen-4'].tag, 'FREE');
+  const usage = await hooks.auth.usage(async () => ACCOUNT);
+  assert.deepEqual(usage.windows.map((window) => window.name), ['Qwen-4 额度', 'ERNIE-6 额度', '全部模型通用额度']);
+  const shared = usage.windows.at(-1);
+  assert.equal(shared.models, undefined); // 不限定模型
+  // 两条通用包合并为一个窗口：已用 (600 + 40) - (500 + 0)，总量 600 + 40
+  assert.equal(shared.amount, 140);
+  assert.equal(shared.limit, 640);
+});
+
+test('a statistics reply in an unknown shape names the fields it had', async (t) => {
+  stubFetch(t, (url) => (url.pathname === '/acx/user/customer/group/curuser-group-list'
+    ? json([{ accountId: 'account' }])
+    : json({ rows: [] })));
+  const { auth } = await plugin.server();
+  const usage = await auth.usage(async () => ACCOUNT);
+  assert.deepEqual(usage.windows, []);
+  assert.equal(usage.error, '免费额度统计数据格式异常（返回字段：rows）');
+});
+
+test('the account totals the statistics reply carries are kept', async (t) => {
+  const gateway = pagedStatistics(1, () => []);
+  // 平台把汇总字段以字符串形式返回
+  const reply = gateway.reply;
+  stubFetch(t, async (url, init) => {
+    const response = reply(url, init);
+    if (!response || url.pathname !== '/acx/charge/account/llmapi/resource/list/statistics') return response ?? Response.json({});
+    const { data } = await response.json();
+    return Response.json({ code: '0', data: { ...data, totalBalance: '47287792', totalPurchaseCount: '240000000', totalUsed: '192712208' } });
+  });
+  const { fetchFreeCreditStatistics } = await import('../lib/scnet-benefits.js');
+  const result = await fetchFreeCreditStatistics({ cookies: { Token: 'fake-cookie' } });
+  assert.equal(result.ok, true);
+  assert.deepEqual(
+    { totalBalance: result.credits.totalBalance, totalPurchaseCount: result.credits.totalPurchaseCount, totalUsed: result.credits.totalUsed },
+    { totalBalance: 47287792, totalPurchaseCount: 240000000, totalUsed: 192712208 },
+  );
+});
+
+test('without a page count the statistics request stops at the first page that is not full', async (t) => {
+  const pack = (id, size) => ({ id, resourceId: DEFAULT_MODEL_ID, status: 'enable', balance: size, purchaseCount: size });
+  const gateway = pagedStatistics(undefined, (page) => (page === 1
+    ? Array.from({ length: 20 }, (_, i) => pack(`a${i}`, 1))
+    : [pack('b', 2)]));
+  stubFetch(t, (url, init) => gateway.reply(url, init) ?? Response.json({}));
+  const { auth } = await plugin.server();
+  const usage = await auth.usage(async () => ACCOUNT);
+  assert.deepEqual(gateway.calls.map((body) => body.page), [1, 2]);
+  assert.equal(usage.windows[0].limit, 22);
+});
